@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Thermo Measure • QC Dimension Tool</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --accent: #38bdf8;
+      --accent2: #22c55e;
+      --danger: #f43f5e;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --line: #fbbf24;
+      --handle: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 16px;
+      user-select: none;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Camera stage */
+    #stage {
+      position: relative;
+      flex: 1;
+      background: #000;
+      overflow: hidden;
+    }
+
+    #video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #000;
+    }
+
+    #overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* Interaction layer for touches */
+    #touchLayer {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+    }
+
+    /* Top bar */
+    #topBar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      padding: 10px 12px;
+      padding-top: max(10px, env(safe-area-inset-top));
+      background: linear-gradient(to bottom, rgba(15,23,42,0.92), transparent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.3px;
+      color: var(--accent);
+    }
+
+    .status-pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(30,41,59,0.85);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .status-pill.ok { color: var(--accent2); border-color: #166534; }
+    .status-pill.warn { color: #fbbf24; border-color: #854d0e; }
+
+    /* Bottom control panel */
+    #bottomPanel {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      background: linear-gradient(to top, rgba(15,23,42,0.97) 60%, transparent);
+      padding: 12px 12px max(16px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .readout {
+      text-align: center;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: var(--line);
+      text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+      min-height: 36px;
+    }
+
+    .readout small {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-left: 4px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    button {
+      appearance: none;
+      border: none;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 12px 16px;
+      min-height: 48px;
+      min-width: 72px;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s;
+    }
+
+    button:active {
+      transform: scale(0.96);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: transparent;
+    }
+
+    button.success {
+      background: var(--accent2);
+      color: #052e16;
+      border-color: transparent;
+    }
+
+    button.danger {
+      background: var(--danger);
+      color: #fff;
+      border-color: transparent;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      pointer-events: none;
+    }
+
+    button.icon {
+      width: 48px;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+
+    /* Modal / sheets */
+    .sheet {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: rgba(15,23,42,0.85);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .sheet.open {
+      display: flex;
+    }
+
+    .sheet-content {
+      width: 100%;
+      max-width: 480px;
+      background: var(--panel);
+      border-radius: 20px 20px 0 0;
+      padding: 20px 16px max(24px, env(safe-area-inset-bottom));
+      max-height: 85vh;
+      overflow-y: auto;
+    }
+
+    .sheet h2 {
+      font-size: 18px;
+      margin-bottom: 12px;
+    }
+
+    .sheet p {
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-bottom: 12px;
+    }
+
+    .form-row {
+      margin-bottom: 14px;
+    }
+
+    .form-row label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 16px;
+    }
+
+    textarea {
+      min-height: 70px;
+      resize: vertical;
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    /* History list */
+    .history-item {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .history-item .val {
+      font-weight: 700;
+      color: var(--line);
+      font-size: 16px;
+    }
+
+    .history-item .meta {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Crosshair / guide */
+    .guide-text {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 6;
+      background: rgba(15,23,42,0.75);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--muted);
+      pointer-events: none;
+      text-align: center;
+      max-width: 80%;
+      display: none;
+    }
+
+    /* Frozen capture preview */
+    #freezeCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+      z-index: 4;
+      object-fit: cover;
+    }
+
+    /* Toast */
+    #toast {
+      position: absolute;
+      top: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      background: rgba(30,41,59,0.95);
+      color: var(--text);
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      border: 1px solid var(--border);
+      opacity: 0;
+      transition: opacity 0.25s;
+      pointer-events: none;
+      max-width: 90%;
+      text-align: center;
+    }
+
+    #toast.show {
+      opacity: 1;
+    }
+
+    /* Splash */
+    #splash {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+
+    #splash h1 {
+      font-size: 24px;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    #splash .sub {
+      color: var(--muted);
+      font-size: 14px;
+      margin-bottom: 24px;
+      max-width: 320px;
+      line-height: 1.5;
+    }
+
+    .feature-list {
+      text-align: left;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 28px;
+      max-width: 320px;
+    }
+
+    .feature-list li {
+      margin-bottom: 6px;
+      padding-left: 4px;
+    }
+
+    /* Calibration badge */
+    #calBadge {
+      position: absolute;
+      top: 56px;
+      right: 12px;
+      z-index: 15;
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(30,41,59,0.9);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    #calBadge.ready {
+      color: var(--accent2);
+      border-color: #166534;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Splash -->
+    <div id="splash">
+      <h1>Thermo Measure</h1>
+      <div class="sub">Production QC dimension tool for wooden drums, reapers & packaging materials.<br>Measure from ~1 m using your phone camera.</div>
+      <ul class="feature-list">
+        <li>• Calibrate once with any known length (ruler / scale)</li>
+        <li>• Live measurement lines with mm precision</li>
+        <li>• Capture annotated photo + log measurements</li>
+        <li>• Works offline after first load</li>
+      </ul>
+      <button class="primary" id="btnStart" style="min-width: 200px;">Start Camera</button>
+      <p class="hint" style="margin-top:16px;">Use rear camera • Keep phone parallel to object plane</p>
+    </div>
+
+    <!-- Main stage -->
+    <div id="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <canvas id="freezeCanvas"></canvas>
+      <div id="touchLayer"></div>
+      <div class="guide-text" id="guideText">Tap two points on the reference length</div>
+      <div id="calBadge">Not calibrated</div>
+    </div>
+
+    <!-- Top bar -->
+    <div id="topBar" style="display:none;">
+      <div class="brand">Thermo Measure</div>
+      <div class="status-pill" id="statusPill">Ready</div>
+    </div>
+
+    <!-- Bottom panel -->
+    <div id="bottomPanel" style="display:none;">
+      <div class="readout" id="readout">— <small>mm</small></div>
+      <div class="btn-row">
+        <button class="icon" id="btnCal" title="Calibrate">⚙</button>
+        <button id="btnClear">Clear</button>
+        <button class="primary" id="btnMeasure">Measure</button>
+        <button class="success" id="btnCapture">Capture</button>
+        <button class="icon" id="btnLog" title="History">☰</button>
+      </div>
+    </div>
+
+    <!-- Calibration sheet -->
+    <div class="sheet" id="calSheet">
+      <div class="sheet-content">
+        <h2>Calibration</h2>
+        <p>Place a known-length object (steel scale, ruler, or printed card) in the same plane as the material. Mark both ends accurately.</p>
+        <div class="form-row">
+          <label>Known length (mm)</label>
+          <input type="number" id="knownLength" value="300" min="10" max="2000" step="0.1" inputmode="decimal" />
+          <div class="hint">Recommended: 200–500 mm steel scale for best accuracy</div>
+        </div>
+        <div class="form-row">
+          <label>Material / Job ID (optional)</label>
+          <input type="text" id="jobId" placeholder="e.g. Drum-1245 or Reaper batch" />
+        </div>
+        <div class="btn-row" style="margin-top:8px;">
+          <button id="btnCalCancel">Cancel</button>
+          <button class="primary" id="btnCalStart">Start Calibration</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Capture / Save sheet -->
+    <div class="sheet" id="saveSheet">
+      <div class="sheet-content">
+        <h2>Save Measurement</h2>
+        <div class="form-row">
+          <label>Part / Drum ID</label>
+          <input type="text" id="partId" placeholder="Required for QC log" />
+        </div>
+        <div class="form-row">
+          <label>Dimension name</label>
+          <select id="dimName">
+            <option value="Width">Width</option>
+            <option value="Length">Length</option>
+            <option value="Flange Diameter">Flange Diameter</option>
+            <option value="Barrel Diameter">Barrel Diameter</option>
+            <option value="Flange Thickness">Flange Thickness</option>
+            <option value="Overall Width">Overall Width</option>
+            <option value="Hole Diameter">Centre Hole Diameter</option>
+            <option value="Reaper Width">Reaper / Batten Width</option>
+            <option value="Reaper Thickness">Reaper / Batten Thickness</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>Measured value (mm)</label>
+          <input type="number" id="saveValue" readonly />
+        </div>
+        <div class="form-row">
+          <label>Notes</label>
+          <textarea id="saveNotes" placeholder="Optional remarks"></textarea>
+        </div>
+        <div class="btn-row">
+          <button id="btnSaveCancel">Cancel</button>
+          <button class="success" id="btnSaveConfirm">Save & Download Photo</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- History sheet -->
+    <div class="sheet" id="logSheet">
+      <div class="sheet-content">
+        <h2>Session Log</h2>
+        <div id="historyList"></div>
+        <div class="btn-row" style="margin-top:12px;">
+          <button id="btnExport">Export CSV</button>
+          <button id="btnClearLog">Clear Log</button>
+          <button id="btnLogClose">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast"></div>
+  </div>
+
+  <script>
+    // ============================================================
+    // Thermo Measure — Production QC Camera Dimension Tool
+    // Single-file HTML app. No external dependencies.
+    // ============================================================
+
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const freezeCanvas = document.getElementById('freezeCanvas');
+    const touchLayer = document.getElementById('touchLayer');
+    const ctx = overlay.getContext('2d');
+    const freezeCtx = freezeCanvas.getContext('2d');
+
+    // UI elements
+    const splash = document.getElementById('splash');
+    const topBar = document.getElementById('topBar');
+    const bottomPanel = document.getElementById('bottomPanel');
+    const readout = document.getElementById('readout');
+    const statusPill = document.getElementById('statusPill');
+    const calBadge = document.getElementById('calBadge');
+    const guideText = document.getElementById('guideText');
+    const toastEl = document.getElementById('toast');
+
+    // State
+    let stream = null;
+    let mode = 'idle'; // idle | calibrating | measuring | frozen
+    let points = [];   // {x, y} in canvas coordinates
+    let scale = null;  // mm per pixel (after calibration)
+    let knownLen = 300;
+    let isFrozen = false;
+    let history = JSON.parse(localStorage.getItem('thermo_measure_history') || '[]');
+    let lastCalScale = parseFloat(localStorage.getItem('thermo_measure_scale') || '0') || null;
+    let videoW = 0, videoH = 0;
+    let displayScale = 1; // canvas CSS size vs internal resolution
+    let draggingIdx = -1;
+    let jobId = '';
+
+    // Restore last calibration if present
+    if (lastCalScale && lastCalScale > 0) {
+      scale = lastCalScale;
+      updateCalBadge();
+    }
+
+    // ---------- Helpers ----------
+    function toast(msg, ms = 2200) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      setTimeout(() => toastEl.classList.remove('show'), ms);
+    }
+
+    function updateCalBadge() {
+      if (scale && scale > 0) {
+        calBadge.textContent = `Calibrated • ${(scale * 1000).toFixed(2)} µm/px`;
+        calBadge.classList.add('ready');
+      } else {
+        calBadge.textContent = 'Not calibrated';
+        calBadge.classList.remove('ready');
+      }
+    }
+
+    function setStatus(text, type = '') {
+      statusPill.textContent = text;
+      statusPill.className = 'status-pill' + (type ? ' ' + type : '');
+    }
+
+    function dist(p1, p2) {
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    function getCanvasPoint(e) {
+      const rect = overlay.getBoundingClientRect();
+      let clientX, clientY;
+      if (e.touches && e.touches.length) {
+        clientX = e.touches[0].clientX;
+        clientY = e.touches[0].clientY;
+      } else {
+        clientX = e.clientX;
+        clientY = e.clientY;
+      }
+      // Map to internal canvas resolution
+      const x = (clientX - rect.left) * (overlay.width / rect.width);
+      const y = (clientY - rect.top) * (overlay.height / rect.height);
+      return { x, y };
+    }
+
+    // ---------- Camera ----------
+    async function startCamera() {
+      // Check secure context first
+      if (!window.isSecureContext && location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        alert(
+          'CAMERA BLOCKED\n\n' +
+          'Browsers only allow camera access on secure pages (HTTPS).\n\n' +
+          'You are opening this file locally (file://).\n\n' +
+          'SOLUTION:\n' +
+          '1. Upload this HTML file to any free host (Netlify Drop, GitHub Pages, or your company server)\n' +
+          '2. Open the HTTPS link on your phone\n\n' +
+          'Or ask your IT team to host it internally.'
+        );
+        return;
+      }
+
+      try {
+        // Try best quality first, then fall back
+        const attempts = [
+          {
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 }
+            }
+          },
+          {
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            }
+          },
+          {
+            video: {
+              facingMode: 'environment'
+            }
+          },
+          {
+            video: true   // absolute last resort
+          }
+        ];
+
+        let lastError = null;
+        for (const constraints of attempts) {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: false,
+              ...constraints
+            });
+            break; // success
+          } catch (e) {
+            lastError = e;
+            console.warn('Camera attempt failed:', e.name, e.message);
+          }
+        }
+
+        if (!stream) {
+          throw lastError || new Error('No camera available');
+        }
+
+        video.srcObject = stream;
+        video.setAttribute('playsinline', true);
+        video.setAttribute('muted', true);
+        video.muted = true;
+
+        await video.play();
+
+        // Wait for metadata
+        await new Promise(r => {
+          if (video.videoWidth > 0) r();
+          else {
+            video.onloadedmetadata = () => r();
+            // safety timeout
+            setTimeout(r, 2000);
+          }
+        });
+
+        resizeCanvases();
+        splash.style.display = 'none';
+        topBar.style.display = 'flex';
+        bottomPanel.style.display = 'flex';
+        setStatus('Live', 'ok');
+        requestAnimationFrame(drawLoop);
+        toast('Camera ready. Calibrate for accuracy.');
+      } catch (err) {
+        console.error(err);
+        let msg = 'Camera access failed.\n\n';
+
+        if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+          msg += 'You denied camera permission.\n\nPlease go to browser settings → Site settings → Camera → Allow, then reload the page.';
+        } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+          msg += 'No camera found on this device.';
+        } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+          msg += 'Camera is already in use by another app. Close other camera apps and try again.';
+        } else if (err.name === 'OverconstrainedError') {
+          msg += 'Camera does not support the requested settings. Trying again with lower quality...';
+        } else {
+          msg += 'Error: ' + (err.message || err.name) + '\n\nMake sure you are using HTTPS (not a local file).';
+        }
+
+        alert(msg);
+      }
+    }
+
+    function resizeCanvases() {
+      videoW = video.videoWidth || 1280;
+      videoH = video.videoHeight || 720;
+      // Use device pixel ratio for crisp lines
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cssW = overlay.clientWidth || window.innerWidth;
+      const cssH = overlay.clientHeight || window.innerHeight;
+
+      overlay.width = videoW;
+      overlay.height = videoH;
+      freezeCanvas.width = videoW;
+      freezeCanvas.height = videoH;
+
+      // CSS size is already 100% of stage; object-fit cover handles display
+      displayScale = Math.max(cssW / videoW, cssH / videoH);
+    }
+
+    window.addEventListener('resize', () => {
+      if (stream) resizeCanvases();
+    });
+
+    // ---------- Drawing ----------
+    function drawLoop() {
+      if (!isFrozen) {
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+        drawGuides();
+        drawPointsAndLines();
+      }
+      requestAnimationFrame(drawLoop);
+    }
+
+    function drawGuides() {
+      // Subtle centre crosshair when no points
+      if (points.length === 0 && mode !== 'idle') {
+        const cx = overlay.width / 2;
+        const cy = overlay.height / 2;
+        ctx.strokeStyle = 'rgba(148,163,184,0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx - 18, cy); ctx.lineTo(cx + 18, cy);
+        ctx.moveTo(cx, cy - 18); ctx.lineTo(cx, cy + 18);
+        ctx.stroke();
+      }
+    }
+
+    function drawPointsAndLines() {
+      if (points.length === 0) return;
+
+      // Line between points
+      if (points.length >= 2) {
+        const p1 = points[0];
+        const p2 = points[1];
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+
+        // Midpoint label background
+        const mx = (p1.x + p2.x) / 2;
+        const my = (p1.y + p2.y) / 2;
+        const dPx = dist(p1, p2);
+        let label = dPx.toFixed(1) + ' px';
+        if (scale) {
+          const mm = dPx * scale;
+          label = mm.toFixed(1) + ' mm';
+          readout.innerHTML = mm.toFixed(1) + ' <small>mm</small>';
+        } else {
+          readout.innerHTML = dPx.toFixed(1) + ' <small>px</small>';
+        }
+
+        // Label
+        ctx.font = 'bold 22px -apple-system, sans-serif';
+        ctx.fillStyle = 'rgba(15,23,42,0.8)';
+        const tw = ctx.measureText(label).width;
+        ctx.fillRect(mx - tw / 2 - 8, my - 28, tw + 16, 28);
+        ctx.fillStyle = '#fbbf24';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, mx, my - 14);
+      }
+
+      // Handles
+      points.forEach((p, i) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 14, 0, Math.PI * 2);
+        ctx.fillStyle = i === draggingIdx ? '#38bdf8' : 'rgba(56,189,248,0.9)';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Small index
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(i + 1), p.x, p.y);
+      });
+    }
+
+    // ---------- Interaction ----------
+    function findNearestPoint(pt, threshold = 40) {
+      // threshold in canvas pixels (adjusted roughly for display)
+      const thresh = threshold * (overlay.width / (overlay.clientWidth || 400));
+      let best = -1, bestD = thresh;
+      points.forEach((p, i) => {
+        const d = dist(p, pt);
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      });
+      return best;
+    }
+
+    function onPointerDown(e) {
+      e.preventDefault();
+      if (mode === 'idle' || isFrozen) return;
+      const pt = getCanvasPoint(e);
+      const near = findNearestPoint(pt);
+      if (near >= 0) {
+        draggingIdx = near;
+      } else if (points.length < 2) {
+        points.push(pt);
+        if (points.length === 2) {
+          // finished placing
+          if (mode === 'calibrating') {
+            finishCalibration();
+          } else {
+            setStatus('Measured', 'ok');
+          }
+        }
+      }
+      drawPointsAndLines();
+    }
+
+    function onPointerMove(e) {
+      e.preventDefault();
+      if (draggingIdx < 0) return;
+      const pt = getCanvasPoint(e);
+      points[draggingIdx] = pt;
+      // live update readout
+      if (points.length === 2 && scale) {
+        const mm = dist(points[0], points[1]) * scale;
+        readout.innerHTML = mm.toFixed(1) + ' <small>mm</small>';
+      }
+    }
+
+    function onPointerUp(e) {
+      e.preventDefault();
+      draggingIdx = -1;
+    }
+
+    touchLayer.addEventListener('touchstart', onPointerDown, { passive: false });
+    touchLayer.addEventListener('touchmove', onPointerMove, { passive: false });
+    touchLayer.addEventListener('touchend', onPointerUp, { passive: false });
+    touchLayer.addEventListener('mousedown', onPointerDown);
+    touchLayer.addEventListener('mousemove', onPointerMove);
+    touchLayer.addEventListener('mouseup', onPointerUp);
+
+    // ---------- Modes ----------
+    function startCalibration() {
+      knownLen = parseFloat(document.getElementById('knownLength').value) || 300;
+      jobId = document.getElementById('jobId').value.trim();
+      document.getElementById('calSheet').classList.remove('open');
+      points = [];
+      mode = 'calibrating';
+      isFrozen = false;
+      freezeCanvas.style.display = 'none';
+      video.style.display = 'block';
+      guideText.style.display = 'block';
+      guideText.textContent = 'Tap first end of the known length, then the second end';
+      setStatus('Calibrating…', 'warn');
+      readout.innerHTML = '— <small>mm</small>';
+      toast('Mark both ends of the ' + knownLen + ' mm reference');
+    }
+
+    function finishCalibration() {
+      if (points.length < 2) return;
+      const px = dist(points[0], points[1]);
+      if (px < 20) {
+        toast('Points too close. Try again.');
+        points = [];
+        return;
+      }
+      scale = knownLen / px;
+      localStorage.setItem('thermo_measure_scale', String(scale));
+      lastCalScale = scale;
+      updateCalBadge();
+      mode = 'measuring';
+      guideText.style.display = 'none';
+      setStatus('Calibrated', 'ok');
+      toast('Calibration saved • ' + scale.toFixed(5) + ' mm/px');
+      // keep the two points visible so user can verify
+    }
+
+    function startMeasure() {
+      if (!scale) {
+        toast('Please calibrate first for accurate mm readings');
+        openCalSheet();
+        return;
+      }
+      points = [];
+      mode = 'measuring';
+      isFrozen = false;
+      freezeCanvas.style.display = 'none';
+      video.style.display = 'block';
+      guideText.style.display = 'block';
+      guideText.textContent = 'Tap first point, then second point of the feature';
+      setStatus('Measuring…', 'warn');
+      readout.innerHTML = '— <small>mm</small>';
+    }
+
+    function clearPoints() {
+      points = [];
+      readout.innerHTML = '— <small>mm</small>';
+      if (mode === 'calibrating') {
+        guideText.style.display = 'block';
+      }
+      setStatus(scale ? 'Ready' : 'Not calibrated', scale ? 'ok' : 'warn');
+    }
+
+    // ---------- Capture ----------
+    function captureFrame() {
+      if (points.length < 2) {
+        toast('Place both measurement points first');
+        return;
+      }
+      // Draw current video frame + overlays onto freeze canvas
+      freezeCtx.drawImage(video, 0, 0, freezeCanvas.width, freezeCanvas.height);
+      // Manually draw line & points onto freeze
+      freezeCtx.save();
+      if (points.length >= 2) {
+        freezeCtx.strokeStyle = '#fbbf24';
+        freezeCtx.lineWidth = 4;
+        freezeCtx.lineCap = 'round';
+        freezeCtx.beginPath();
+        freezeCtx.moveTo(points[0].x, points[0].y);
+        freezeCtx.lineTo(points[1].x, points[1].y);
+        freezeCtx.stroke();
+
+        const mx = (points[0].x + points[1].x) / 2;
+        const my = (points[0].y + points[1].y) / 2;
+        const mm = dist(points[0], points[1]) * scale;
+        const label = mm.toFixed(1) + ' mm';
+        freezeCtx.font = 'bold 28px -apple-system, sans-serif';
+        freezeCtx.fillStyle = 'rgba(15,23,42,0.85)';
+        const tw = freezeCtx.measureText(label).width;
+        freezeCtx.fillRect(mx - tw / 2 - 10, my - 36, tw + 20, 36);
+        freezeCtx.fillStyle = '#fbbf24';
+        freezeCtx.textAlign = 'center';
+        freezeCtx.textBaseline = 'middle';
+        freezeCtx.fillText(label, mx, my - 18);
+      }
+      points.forEach((p, i) => {
+        freezeCtx.beginPath();
+        freezeCtx.arc(p.x, p.y, 16, 0, Math.PI * 2);
+        freezeCtx.fillStyle = '#38bdf8';
+        freezeCtx.fill();
+        freezeCtx.strokeStyle = '#fff';
+        freezeCtx.lineWidth = 3;
+        freezeCtx.stroke();
+      });
+      freezeCtx.restore();
+
+      // Add timestamp + branding
+      freezeCtx.fillStyle = 'rgba(15,23,42,0.7)';
+      freezeCtx.fillRect(0, freezeCanvas.height - 48, freezeCanvas.width, 48);
+      freezeCtx.fillStyle = '#94a3b8';
+      freezeCtx.font = '14px sans-serif';
+      freezeCtx.textAlign = 'left';
+      freezeCtx.fillText('Thermo Measure • ' + new Date().toLocaleString(), 12, freezeCanvas.height - 18);
+      freezeCtx.textAlign = 'right';
+      freezeCtx.fillText(scale ? (dist(points[0], points[1]) * scale).toFixed(1) + ' mm' : '', freezeCanvas.width - 12, freezeCanvas.height - 18);
+
+      freezeCanvas.style.display = 'block';
+      video.style.display = 'none';
+      isFrozen = true;
+      mode = 'frozen';
+      setStatus('Captured', 'ok');
+
+      // Prefill save form
+      const mmVal = (dist(points[0], points[1]) * scale).toFixed(1);
+      document.getElementById('saveValue').value = mmVal;
+      document.getElementById('partId').value = jobId || '';
+      document.getElementById('saveSheet').classList.add('open');
+    }
+
+    function downloadAnnotated() {
+      const part = document.getElementById('partId').value.trim() || 'QC';
+      const dim = document.getElementById('dimName').value;
+      const val = document.getElementById('saveValue').value;
+      const notes = document.getElementById('saveNotes').value.trim();
+
+      // Add extra annotation text
+      freezeCtx.fillStyle = 'rgba(15,23,42,0.75)';
+      freezeCtx.fillRect(8, 8, 320, 70);
+      freezeCtx.fillStyle = '#38bdf8';
+      freezeCtx.font = 'bold 16px sans-serif';
+      freezeCtx.textAlign = 'left';
+      freezeCtx.fillText(part + ' • ' + dim, 16, 30);
+      freezeCtx.fillStyle = '#fbbf24';
+      freezeCtx.font = 'bold 22px sans-serif';
+      freezeCtx.fillText(val + ' mm', 16, 58);
+
+      const dataUrl = freezeCanvas.toDataURL('image/jpeg', 0.92);
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `ThermoMeasure_${part}_${dim}_${val}mm_${Date.now()}.jpg`;
+      a.click();
+
+      // Log entry
+      const entry = {
+        ts: new Date().toISOString(),
+        partId: part,
+        dimName: dim,
+        valueMm: parseFloat(val),
+        notes: notes,
+        scale: scale
+      };
+      history.unshift(entry);
+      if (history.length > 200) history.pop();
+      localStorage.setItem('thermo_measure_history', JSON.stringify(history));
+
+      document.getElementById('saveSheet').classList.remove('open');
+      toast('Saved & downloaded');
+      // Stay frozen so user can take another or clear
+    }
+
+    // ---------- History / Export ----------
+    function openLog() {
+      const list = document.getElementById('historyList');
+      if (history.length === 0) {
+        list.innerHTML = '<p class="hint">No measurements yet this session.</p>';
+      } else {
+        list.innerHTML = history.slice(0, 50).map(h => `
+          <div class="history-item">
+            <div>
+              <div class="val">${h.valueMm.toFixed(1)} mm</div>
+              <div class="meta">${h.partId} • ${h.dimName}</div>
+            </div>
+            <div class="meta">${new Date(h.ts).toLocaleString()}</div>
+          </div>
+        `).join('');
+      }
+      document.getElementById('logSheet').classList.add('open');
+    }
+
+    function exportCSV() {
+      if (history.length === 0) {
+        toast('Nothing to export');
+        return;
+      }
+      const header = 'Timestamp,PartID,Dimension,Value_mm,Notes\n';
+      const rows = history.map(h =>
+        `"${h.ts}","${h.partId}","${h.dimName}",${h.valueMm},"${(h.notes || '').replace(/"/g, '""')}"`
+      ).join('\n');
+      const blob = new Blob([header + rows], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ThermoMeasure_QC_Log_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('CSV exported');
+    }
+
+    // ---------- Sheet helpers ----------
+    function openCalSheet() {
+      document.getElementById('calSheet').classList.add('open');
+    }
+
+    // ---------- Event wiring ----------
+    document.getElementById('btnStart').addEventListener('click', startCamera);
+    document.getElementById('btnCal').addEventListener('click', openCalSheet);
+    document.getElementById('btnCalCancel').addEventListener('click', () => {
+      document.getElementById('calSheet').classList.remove('open');
+    });
+    document.getElementById('btnCalStart').addEventListener('click', startCalibration);
+    document.getElementById('btnMeasure').addEventListener('click', startMeasure);
+    document.getElementById('btnClear').addEventListener('click', () => {
+      clearPoints();
+      if (isFrozen) {
+        isFrozen = false;
+        freezeCanvas.style.display = 'none';
+        video.style.display = 'block';
+        mode = scale ? 'measuring' : 'idle';
+      }
+    });
+    document.getElementById('btnCapture').addEventListener('click', captureFrame);
+    document.getElementById('btnSaveCancel').addEventListener('click', () => {
+      document.getElementById('saveSheet').classList.remove('open');
+    });
+    document.getElementById('btnSaveConfirm').addEventListener('click', downloadAnnotated);
+    document.getElementById('btnLog').addEventListener('click', openLog);
+    document.getElementById('btnLogClose').addEventListener('click', () => {
+      document.getElementById('logSheet').classList.remove('open');
+    });
+    document.getElementById('btnExport').addEventListener('click', exportCSV);
+    document.getElementById('btnClearLog').addEventListener('click', () => {
+      if (confirm('Clear all session measurements?')) {
+        history = [];
+        localStorage.setItem('thermo_measure_history', '[]');
+        openLog();
+        toast('Log cleared');
+      }
+    });
+
+    // Prevent pinch-zoom on iOS
+    document.addEventListener('gesturestart', e => e.preventDefault());
+    document.addEventListener('gesturechange', e => e.preventDefault());
+
+    // Initial status
+    setStatus('Camera off');
+    updateCalBadge();
+  </script>
+</body>
+</html>
